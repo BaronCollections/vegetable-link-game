@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>蔬菜连连看</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; touch-action: manipulation; }
@@ -13,239 +13,299 @@
       justify-content: center;
       align-items: center;
       font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      overflow: hidden;
     }
     #game-container {
       width: 100vw;
       height: 100vh;
       max-width: 420px;
-      background: rgba(255,255,255,0.92);
+      background: rgba(255,255,255,0.95);
       display: flex;
       flex-direction: column;
       position: relative;
+      box-shadow: 0 0 30px rgba(0,0,0,0.2);
     }
+    /* 顶部状态栏 */
     #top-bar {
-      height: 56px;
-      background: linear-gradient(90deg, #2E7D32, #43A047, #66BB6A);
+      height: 52px;
+      background: linear-gradient(90deg, #1B5E20, #2E7D32, #43A047);
       display: flex;
       align-items: center;
       justify-content: space-around;
       color: white;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-      z-index: 10;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      z-index: 100;
     }
-    .stat-item { display: flex; align-items: center; gap: 6px; }
+    .stat-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .stat-label { font-size: 10px; opacity: 0.9; }
+    .stat-value { font-size: 18px; font-weight: 700; }
     #game-area {
       flex: 1;
       position: relative;
       overflow: hidden;
-      background: linear-gradient(180deg, #E8F5E9 0%, #C8E6C9 100%);
+      background: 
+        radial-gradient(circle at 20% 20%, rgba(255,255,255,0.8) 0%, transparent 50%),
+        linear-gradient(180deg, #E8F5E9 0%, #C8E6C9 50%, #A5D6A7 100%);
     }
+    /* 装饰元素 */
+    .decoration {
+      position: absolute;
+      font-size: 24px;
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    /* 卡片样式 */
     .card {
       position: absolute;
-      width: 54px;
-      height: 64px;
-      background: linear-gradient(145deg, #FFFDE7, #FFF9C4);
+      width: 52px;
+      height: 62px;
+      background: linear-gradient(145deg, #FFF9C4, #FFF59D);
       border-radius: 10px;
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 34px;
+      font-size: 32px;
       cursor: pointer;
       box-shadow: 
-        0 3px 0 #BDBDBD,
-        0 4px 8px rgba(0,0,0,0.2);
-      transition: transform 0.08s, box-shadow 0.08s;
+        0 4px 0 #C9A227,
+        0 5px 10px rgba(0,0,0,0.25);
+      transition: transform 0.06s, box-shadow 0.06s;
       user-select: none;
-      border: 2px solid #FFF;
+      border: 3px solid #FFF;
     }
     .card::before {
       content: '';
       position: absolute;
-      top: 3px;
-      left: 3px;
-      right: 3px;
-      height: 20px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.8), transparent);
+      top: 4px;
+      left: 4px;
+      right: 4px;
+      height: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.9), transparent);
       border-radius: 8px 8px 50% 50%;
     }
-    .card:active { transform: translateY(2px); }
+    .card:active { transform: translateY(3px); box-shadow: 0 1px 0 #C9A227, 0 2px 5px rgba(0,0,0,0.2); }
+    
+    /* 选中状态 */
     .card.selected {
-      border-color: #FF7043;
+      border-color: #FF5722;
       box-shadow: 
-        0 0 0 3px #FF7043,
-        0 0 15px rgba(255,112,67,0.5),
-        0 3px 0 #BDBDBD;
+        0 0 0 3px #FF5722,
+        0 0 20px rgba(255,87,34,0.6),
+        0 4px 0 #C9A227;
+      transform: scale(1.08);
     }
+    
+    /* 被遮挡 */
     .card.covered {
-      filter: brightness(0.65) saturate(0.7);
+      filter: brightness(0.5) saturate(0.5) grayscale(0.3);
       cursor: not-allowed;
     }
+    
+    /* 高亮提示 */
     .card.highlight {
-      animation: pulse 0.6s ease-in-out infinite;
-      border-color: #FFD54F;
+      animation: glow 0.5s ease-in-out infinite alternate;
+      border-color: #FFD700;
     }
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 0 3px #FFD54F, 0 0 15px rgba(255,213,79,0.4); }
-      50% { box-shadow: 0 0 0 5px #FFD54F, 0 0 25px rgba(255,213,79,0.7); }
+    @keyframes glow {
+      from { box-shadow: 0 0 10px #FFD700, 0 4px 0 #C9A227; }
+      to { box-shadow: 0 0 25px #FFD700, 0 4px 0 #C9A227; }
     }
+    
+    /* 消除动画 */
     .card.matched {
-      animation: matchPop 0.35s ease-out forwards;
+      animation: matchPop 0.4s ease-out forwards;
     }
     @keyframes matchPop {
       0% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.3); opacity: 0.8; }
+      50% { transform: scale(1.4); opacity: 0.7; }
       100% { transform: scale(0); opacity: 0; }
     }
+    
+    /* 底部道具栏 */
     #bottom-bar {
-      height: 70px;
-      background: linear-gradient(0deg, #F5F5F5, #FAFAFA);
+      height: 65px;
+      background: linear-gradient(0deg, #ECEFF1, #FAFAFA);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 24px;
-      border-top: 1px solid #E0E0E0;
+      gap: 30px;
+      border-top: 2px solid #E0E0E0;
     }
     .btn {
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      padding: 8px 24px;
+      gap: 3px;
+      padding: 8px 28px;
       background: linear-gradient(180deg, #66BB6A, #43A047);
       color: white;
       border: none;
-      border-radius: 20px;
-      font-size: 13px;
+      border-radius: 22px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       box-shadow: 0 3px 0 #2E7D32;
     }
     .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #2E7D32; }
     .btn:disabled { background: #BDBDBD; box-shadow: 0 3px 0 #9E9E9E; }
-    .btn-icon { font-size: 20px; }
+    .btn-icon { font-size: 18px; }
+    
+    /* 消息弹窗 */
     #message {
       position: absolute;
       top: 50%;
       left: 50%;
       transform: translate(-50%, -50%);
-      background: rgba(0,0,0,0.85);
+      background: rgba(0,0,0,0.9);
       color: white;
-      padding: 24px 48px;
-      border-radius: 16px;
+      padding: 30px 50px;
+      border-radius: 20px;
       font-size: 20px;
       font-weight: 600;
       display: none;
-      z-index: 100;
+      z-index: 200;
       text-align: center;
       animation: popIn 0.3s ease-out;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.5);
     }
     @keyframes popIn {
       0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
       100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
     }
-    #level-info {
+    
+    /* 关卡提示 */
+    #level-badge {
       position: absolute;
-      top: 70px;
+      top: 60px;
       left: 50%;
       transform: translateX(-50%);
       background: linear-gradient(90deg, #FF9800, #FFB74D);
       color: white;
-      padding: 6px 20px;
+      padding: 5px 24px;
       border-radius: 20px;
-      font-size: 14px;
-      font-weight: 600;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+      z-index: 50;
+    }
+    
+    /* 进度条 */
+    #progress-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 6px;
+      background: linear-gradient(90deg, #4CAF50, #8BC34A);
+      transition: width 0.3s;
     }
   </style>
 </head>
 <body>
   <div id="game-container">
     <div id="top-bar">
-      <div class="stat-item"><span>🏆</span><span id="score">0</span></div>
-      <div class="stat-item"><span>⏰</span><span id="time">90</span>s</div>
-      <div class="stat-item"><span>🔍</span><span id="hints">3</span></div>
+      <div class="stat-box">
+        <span class="stat-label">得分</span>
+        <span class="stat-value" id="score">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">时间</span>
+        <span class="stat-value" id="time">90</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">提示</span>
+        <span class="stat-value" id="hints">3</span>
+      </div>
     </div>
-    <div id="level-info">第 <span id="level">1</span> 关</div>
-    <div id="game-area"></div>
+    
+    <div id="level-badge">第 <span id="level">1</span> 关</div>
+    
+    <div id="game-area">
+      <!-- 装饰 -->
+      <span class="decoration" style="top:5%;left:5%">☁️</span>
+      <span class="decoration" style="top:15%;right:8%">☁️</span>
+      <span class="decoration" style="bottom:20%;left:3%">🌸</span>
+      <span class="decoration" style="bottom:10%;right:5%">🍀</span>
+    </div>
+    
     <div id="bottom-bar">
       <button class="btn" id="hint-btn"><span class="btn-icon">🔍</span>提示</button>
       <button class="btn" id="shuffle-btn"><span class="btn-icon">🔄</span>刷新</button>
     </div>
+    
     <div id="message"></div>
+    <div id="progress-bar" style="width:0%"></div>
   </div>
 
 <script>
-// ==================== 游戏配置 ====================
+// ==================== 配置 ====================
 const CONFIG = {
-  GRID_ROWS: 6,
-  GRID_COLS: 6,
-  TILE_WIDTH: 54,
-  TILE_HEIGHT: 64,
-  PADDING_X: 8,
-  PADDING_Y: 20,
-  LAYER_OFFSET_Y: 12,  // 每层偏移
-  LAYER_COUNT: 3,       // 3层堆叠
+  GRID: 6,         // 6x6网格
+  LAYERS: 3,        // 3层
+  WIDTH: 50,
+  HEIGHT: 60,
+  OFFSET_X: 12,
+  OFFSET_Y: 25,
+  LAYER_GAP: 10,    // 层间距
 }
 
-// 蔬菜 (使用 emoji)
 const VEGETABLES = ['🥕','🥦','🍆','🥒','🧅','🌽','🍅','🫑']
 
-// ==================== 游戏状态 ====================
-let gameState = {
+// ==================== 状态 ====================
+let state = {
   cards: [],
   selected: null,
   score: 0,
-  timeLeft: 90,
-  hintCount: 3,
+  time: 90,
+  hints: 3,
   level: 1,
   timer: null,
-  isProcessing: false
+  busy: false,
+  totalPairs: 0
 }
 
 // ==================== 初始化 ====================
-function initGame() {
+function init() {
+  state.totalPairs = (CONFIG.GRID * CONFIG.GRID * CONFIG.LAYERS) / 2
   createCards()
   startTimer()
-  updateUI()
   bindEvents()
-  console.log('🎮 蔬菜连连看初始化完成')
+  console.log('🎮 蔬菜连连看 v2.0')
 }
 
 // ==================== 创建卡片 ====================
 function createCards() {
-  const gameArea = document.getElementById('game-area')
-  gameArea.innerHTML = ''
-  gameState.cards = []
+  const area = document.getElementById('game-area')
+  area.innerHTML = '🎯'
+  state.cards = []
   
-  const totalCards = CONFIG.GRID_ROWS * CONFIG.GRID_COLS * CONFIG.LAYER_COUNT
-  const pairs = totalCards / 2
-  
-  // 生成蔬菜类型
   let types = []
-  for (let i = 0; i < pairs; i++) {
-    const type = i % VEGETABLES.length
-    types.push(type, type)
+  const total = CONFIG.GRID * CONFIG.GRID * CONFIG.LAYERS
+  for (let i = 0; i < total / 2; i++) {
+    types.push(i % VEGETABLES.length, i % VEGETABLES.length)
   }
-  // 随机打乱
   types.sort(() => Math.random() - 0.5)
   
-  // 创建卡片
-  let cardIndex = 0
-  for (let layer = 0; layer < CONFIG.LAYER_COUNT; layer++) {
-    for (let row = 0; row < CONFIG.GRID_ROWS; row++) {
-      for (let col = 0; col < CONFIG.GRID_COLS; col++) {
-        const type = types[cardIndex]
-        const card = createCard(layer, row, col, type, cardIndex)
-        gameState.cards.push(card)
-        gameArea.appendChild(card.element)
-        cardIndex++
+  let id = 0
+  for (let layer = 0; layer < CONFIG.LAYERS; layer++) {
+    for (let row = 0; row < CONFIG.GRID; row++) {
+      for (let col = 0; col < CONFIG.GRID; col++) {
+        const type = types[id]
+        const card = createCard(layer, row, col, type, id++)
+        state.cards.push(card)
+        area.appendChild(card.el)
       }
     }
   }
   
-  updateCoverStates()
+  updateCovers()
+  updateProgress()
 }
 
 function createCard(layer, row, col, type, id) {
@@ -253,154 +313,105 @@ function createCard(layer, row, col, type, id) {
   el.className = 'card'
   el.textContent = VEGETABLES[type]
   
-  // 计算位置
-  const x = CONFIG.PADDING_X + col * (CONFIG.TILE_WIDTH + 4)
-  const y = CONFIG.PADDING_Y + row * (CONFIG.TILE_HEIGHT + 6) + layer * CONFIG.LAYER_OFFSET_Y
+  const x = CONFIG.OFFSET_X + col * (CONFIG.WIDTH + 4)
+  const y = CONFIG.OFFSET_Y + row * (CONFIG.HEIGHT + 5) + layer * CONFIG.LAYER_GAP
   
   el.style.left = x + 'px'
   el.style.top = y + 'px'
   el.style.zIndex = layer * 100 + row * 10 + col
-  el.dataset.id = id
   
-  const card = { id, layer, row, col, type, element: el }
-  el.addEventListener('click', () => onCardClick(card))
+  const card = { id, layer, row, col, type, el }
+  el.onclick = () => onClick(card)
   
   return card
 }
 
 // ==================== 遮挡检测 ====================
-function updateCoverStates() {
-  gameState.cards.forEach(card => {
-    const covered = isCardCovered(card)
-    if (covered) {
-      card.element.classList.add('covered')
-    } else {
-      card.element.classList.remove('covered')
-    }
+function updateCovers() {
+  state.cards.forEach(card => {
+    const covered = isCovered(card)
+    card.el.classList.toggle('covered', covered)
   })
 }
 
-function isCardCovered(card) {
-  // 检查是否有其他卡片在上层覆盖它
-  return gameState.cards.some(other => {
-    if (other.id === card.id) return false
-    if (other.layer <= card.layer) return false
-    
-    // 检查是否有重叠
-    const dRow = other.row - card.row
-    const dCol = other.col - card.col
-    
-    // 简化：同层或相邻位置
-    return Math.abs(dRow) <= 1 && Math.abs(dCol) <= 1
-  })
+function isCovered(card) {
+  return state.cards.some(other => 
+    other.id !== card.id &&
+    other.layer > card.layer &&
+    Math.abs(other.row - card.row) <= 1 &&
+    Math.abs(other.col - card.col) <= 1
+  )
 }
 
 // ==================== 点击处理 ====================
-function onCardClick(card) {
-  if (gameState.isProcessing) return
-  if (card.element.classList.contains('covered')) {
-    shakeCard(card.element)
+function onClick(card) {
+  if (state.busy || card.el.classList.contains('covered')) {
+    shake(card.el)
     return
   }
   
   // 清除高亮
-  gameState.cards.forEach(c => c.element.classList.remove('highlight'))
+  state.cards.forEach(c => c.el.classList.remove('highlight'))
   
-  if (!gameState.selected) {
-    // 第一次选择
-    gameState.selected = card
-    card.element.classList.add('selected')
-  } else if (gameState.selected.id === card.id) {
-    // 取消选择
-    gameState.selected = null
-    card.element.classList.remove('selected')
-  } else if (gameState.selected.type === card.type) {
-    // 匹配成功
-    if (canMatch(gameState.selected, card)) {
-      matchCards(gameState.selected, card)
-    } else {
-      // 不能匹配，切换选择
-      gameState.selected.element.classList.remove('selected')
-      gameState.selected = card
-      card.element.classList.add('selected')
-    }
+  if (!state.selected) {
+    state.selected = card
+    card.el.classList.add('selected')
+  } else if (state.selected.id === card.id) {
+    state.selected = null
+    card.el.classList.remove('selected')
+  } else if (state.selected.type === card.type) {
+    // 匹配
+    match(state.selected, card)
   } else {
-    // 不匹配，切换选择
-    gameState.selected.element.classList.remove('selected')
-    gameState.selected = card
-    card.element.classList.add('selected')
+    state.selected.el.classList.remove('selected')
+    state.selected = card
+    card.el.classList.add('selected')
   }
 }
 
-// ==================== 匹配检测 ====================
-function canMatch(card1, card2) {
-  // 简化：同层或类型相同即可匹配
-  // 实际需要更复杂的路径检测算法
-  if (card1.layer !== card2.layer) {
-    // 检查能否通过一层到达
-    return hasPathThroughLayers(card1, card2)
-  }
-  return true
-}
-
-function hasPathThroughLayers(c1, c2) {
-  // 简化实现：允许不同层配对
-  return true
-}
-
-// ==================== 消除处理 ====================
-function matchCards(card1, card2) {
-  gameState.isProcessing = true
-  
-  // 消除动画
-  card1.element.classList.add('matched')
-  card2.element.classList.add('matched')
-  
-  // 播放音效（可选）
+// ==================== 匹配 ====================
+function match(c1, c2) {
+  state.busy = true
+  c1.el.classList.add('matched')
+  c2.el.classList.add('matched')
   
   setTimeout(() => {
-    card1.element.remove()
-    card2.element.remove()
+    c1.el.remove()
+    c2.el.remove()
+    state.cards = state.cards.filter(c => c.id !== c1.id && c.id !== c2.id)
     
-    // 从数组移除
-    gameState.cards = gameState.cards.filter(c => c.id !== card1.id && c.id !== card2.id)
-    
-    // 更新分数
-    gameState.score += 10 + (gameState.selected ? 5 : 0)
+    state.score += 10 + (state.selected ? 5 : 0)
     updateUI()
+    updateProgress()
     
-    // 检查胜利
-    if (gameState.cards.length === 0) {
-      showMessage('🎉 通关成功!\n\n得分: ' + gameState.score)
+    if (state.cards.length === 0) {
+      showMessage('🎉 通关成功!\n\n得分: ' + state.score)
       stopTimer()
     }
     
-    gameState.selected = null
-    gameState.isProcessing = false
-    
-    // 更新遮挡状态
-    updateCoverStates()
-  }, 350)
+    state.selected = null
+    state.busy = false
+    updateCovers()
+  }, 400)
 }
 
-// ==================== 提示功能 ====================
+// ==================== 提示 ====================
 function showHint() {
-  if (gameState.hintCount <= 0 || gameState.isProcessing) return
+  if (state.hints <= 0 || state.busy) return
   
-  const clickable = gameState.cards.filter(c => !c.element.classList.contains('covered'))
+  const available = state.cards.filter(c => !c.el.classList.contains('covered'))
   
-  for (let i = 0; i < clickable.length; i++) {
-    for (let j = i + 1; j < clickable.length; j++) {
-      if (clickable[i].type === clickable[j].type) {
-        clickable[i].element.classList.add('highlight')
-        clickable[j].element.classList.add('highlight')
-        
-        gameState.hintCount--
+  for (let i = 0; i < available.length; i++) {
+    for (let j = i + 1; j < available.length; j++) {
+      if (available[i].type === available[j].type) {
+        available[i].el.classList.add('highlight')
+        available[j].el.classList.add('highlight')
+        state.hints--
         updateUI()
         
         setTimeout(() => {
-          clickable[i].element.classList.remove('highlight')
-          clickable[j].element.classList.remove('highlight')
+          available[i].el.classList.remove('highlight')
+          available[j].el.classList.remove('highlight')
         }, 1500)
         return
       }
@@ -408,87 +419,74 @@ function showHint() {
   }
   
   showMessage('没有可消除的对子!')
-  setTimeout(shuffleCards, 1500)
+  setTimeout(shuffle, 1500)
 }
 
-// ==================== 刷新功能 ====================
-function shuffleCards() {
-  if (gameState.isProcessing) return
-  
-  const types = gameState.cards.map(c => c.type)
-  types.sort(() => Math.random() - 0.5)
-  
-  gameState.cards.forEach((card, i) => {
-    card.type = types[i]
-    card.element.textContent = VEGETABLES[types[i]]
+// ==================== 刷新 ====================
+function shuffle() {
+  if (state.busy) return
+  const types = state.cards.map(c => c.type).sort(() => Math.random() - 0.5)
+  state.cards.forEach((c, i) => {
+    c.type = types[i]
+    c.el.textContent = VEGETABLES[types[i]]
   })
-  
-  // 更新遮挡状态
-  updateCoverStates()
+  updateCovers()
 }
 
-// ==================== 动画效果 ====================
-function shakeCard(el) {
-  el.style.animation = 'shake 0.3s ease-in-out'
+// ==================== 动画 ====================
+function shake(el) {
+  el.style.animation = 'shake 0.3s'
   setTimeout(() => el.style.animation = '', 300)
 }
 
-// ==================== 计时器 ====================
+// ==================== 计时 ====================
 function startTimer() {
-  gameState.timer = setInterval(() => {
-    gameState.timeLeft--
+  state.timer = setInterval(() => {
+    state.time--
     updateUI()
-    
-    if (gameState.timeLeft <= 0) {
+    if (state.time <= 0) {
       stopTimer()
-      showMessage('⏰ 时间到!\n\n得分: ' + gameState.score)
+      showMessage('⏰ 时间到!\n\n得分: ' + state.score)
     }
   }, 1000)
 }
 
 function stopTimer() {
-  if (gameState.timer) {
-    clearInterval(gameState.timer)
-    gameState.timer = null
-  }
+  clearInterval(state.timer)
 }
 
-// ==================== UI更新 ====================
+// ==================== UI ====================
 function updateUI() {
-  document.getElementById('score').textContent = gameState.score
-  document.getElementById('time').textContent = gameState.timeLeft
-  document.getElementById('hints').textContent = gameState.hintCount
-  document.getElementById('level').textContent = gameState.level
-  document.getElementById('hint-btn').disabled = gameState.hintCount <= 0
+  document.getElementById('score').textContent = state.score
+  document.getElementById('time').textContent = state.time
+  document.getElementById('hints').textContent = state.hints
+  document.getElementById('hint-btn').disabled = state.hints <= 0
 }
 
-function showMessage(msg) {
+function updateProgress() {
+  const progress = ((state.totalPairs * 2 - state.cards.length) / (state.totalPairs * 2)) * 100
+  document.getElementById('progress-bar').style.width = progress + '%'
+}
+
+function showMessage(text) {
   const el = document.getElementById('message')
-  el.innerHTML = msg.replace(/\n/g, '<br>')
+  el.innerHTML = text.replace(/\n/g, '<br>')
   el.style.display = 'block'
-  
   setTimeout(() => el.style.display = 'none', 3000)
 }
 
-// ==================== 事件绑定 ====================
 function bindEvents() {
-  document.getElementById('hint-btn').addEventListener('click', showHint)
-  document.getElementById('shuffle-btn').addEventListener('click', shuffleCards)
+  document.getElementById('hint-btn').onclick = showHint
+  document.getElementById('shuffle-btn').onclick = shuffle
 }
 
-// 添加 shake 动画
+// 添加动画样式
 const style = document.createElement('style')
-style.textContent = `
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-5px); }
-  75% { transform: translateX(5px); }
-}
-`
+style.textContent = `@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }`
 document.head.appendChild(style)
 
-// 启动游戏
-initGame()
+// 启动
+init()
 </script>
 </body>
 </html>
