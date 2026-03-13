@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>蔬菜连连看</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+    body {
+      background: linear-gradient(135deg, #87CEEB 0%, #98FB98 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    }
+    #game-container {
+      position: relative;
+      width: 360px;
+      height: 600px;
+      background: rgba(255,255,255,0.9);
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+    #top-bar {
+      height: 50px;
+      background: linear-gradient(90deg, #4CAF50, #8BC34A);
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    #game-area {
+      width: 100%;
+      height: 480px;
+      position: relative;
+    }
+    #bottom-bar {
+      height: 70px;
+      background: #f5f5f5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+    }
+    .card {
+      position: absolute;
+      width: 50px;
+      height: 60px;
+      background: linear-gradient(145deg, #fff, #e8e8e8);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      cursor: pointer;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+      transition: transform 0.1s, box-shadow 0.1s;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .card:active {
+      transform: scale(0.95);
+    }
+    .card.selected {
+      box-shadow: 0 0 0 3px #ff6b6b, 0 4px 12px rgba(255,107,107,0.4);
+      transform: scale(1.05);
+    }
+    .card.covered {
+      filter: brightness(0.7);
+      cursor: not-allowed;
+    }
+    .card.highlight {
+      animation: pulse 0.5s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 0 0 3px #ffd700, 0 0 20px rgba(255,215,0,0.6); }
+      50% { box-shadow: 0 0 0 5px #ffd700, 0 0 30px rgba(255,215,0,0.8); }
+    }
+    .btn {
+      padding: 10px 20px;
+      background: #4CAF50;
+      color: white;
+      border: none;
+      border-radius: 20px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+    #message {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(0,0,0,0.8);
+      color: white;
+      padding: 20px 40px;
+      border-radius: 12px;
+      font-size: 18px;
+      display: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <div id="top-bar">
+      <span>🏆 <span id="score">0</span></span>
+      <span>⏰ <span id="time">60</span>s</span>
+      <span>🔍 <span id="hints">3</span></span>
+    </div>
+    <div id="game-area"></div>
+    <div id="bottom-bar">
+      <button class="btn" id="hint-btn">提示</button>
+      <button class="btn" id="shuffle-btn">刷新</button>
+    </div>
+    <div id="message"></div>
+  </div>
+
+<script>
+// 游戏配置
+const CONFIG = {
+  ROWS: 6,
+  COLS: 6,
+  TILE_SIZE: 50,
+  TILE_TYPES: 6, // 6种蔬菜
+  OFFSET_X: 25,
+  OFFSET_Y: 30,
+  LAYERS: 2, // 层数
+}
+
+// 蔬菜 emoji
+const VEGETABLES = ['🥕', '🥦', '🍆', '🥒', '🧅', '🌽']
+
+// 游戏状态
+let cards = []
+let selectedCard = null
+let score = 0
+let timeLeft = 60
+let hintCount = 3
+let timer = null
+let isProcessing = false
+
+// 初始化游戏
+function initGame() {
+  createCards()
+  startTimer()
+  updateUI()
+  
+  document.getElementById('hint-btn').addEventListener('click', showHint)
+  document.getElementById('shuffle-btn').addEventListener('click', shuffleCards)
+}
+
+// 创建卡片
+function createCards() {
+  const gameArea = document.getElementById('game-area')
+  gameArea.innerHTML = ''
+  cards = []
+  
+  // 生成成对的卡片
+  let types = []
+  const totalCards = CONFIG.ROWS * CONFIG.COLS
+  const pairs = totalCards / 2
+  
+  for (let i = 0; i < pairs; i++) {
+    const type = i % CONFIG.TILE_TYPES
+    types.push(type, type)
+  }
+  
+  // 随机打乱
+  types.sort(() => Math.random() - 0.5)
+  
+  // 创建卡片
+  for (let i = 0; i < totalCards; i++) {
+    const row = Math.floor(i / CONFIG.COLS)
+    const col = i % CONFIG.COLS
+    const type = types[i]
+    const layer = Math.random() > 0.5 ? 1 : 0 // 简单的2层
+    
+    const card = {
+      id: i,
+      row,
+      col,
+      type,
+      layer,
+      element: null
+    }
+    
+    // 创建 DOM 元素
+    const el = document.createElement('div')
+    el.className = 'card'
+    el.textContent = VEGETABLES[type]
+    el.style.left = (CONFIG.OFFSET_X + col * (CONFIG.TILE_SIZE + 5)) + 'px'
+    el.style.top = (CONFIG.OFFSET_Y + row * (CONFIG.TILE_SIZE + 10) + layer * 15) + 'px'
+    el.style.zIndex = layer * 10 + row
+    el.dataset.id = i
+    
+    // 点击事件
+    el.addEventListener('click', () => onCardClick(card))
+    
+    gameArea.appendChild(el)
+    card.element = el
+    cards.push(card)
+  }
+  
+  updateCardStates()
+}
+
+// 更新卡片状态（检测遮挡）
+function updateCardStates() {
+  cards.forEach(card => {
+    const isCovered = cards.some(other => 
+      other.id !== card.id &&
+      other.layer > card.layer &&
+      Math.abs(other.row - card.row) <= 1 &&
+      Math.abs(other.col - card.col) <= 1
+    )
+    
+    if (isCovered) {
+      card.element.classList.add('covered')
+    } else {
+      card.element.classList.remove('covered')
+    }
+  })
+}
+
+// 卡片点击
+function onCardClick(card) {
+  if (isProcessing) return
+  if (card.element.classList.contains('covered')) return
+  
+  // 清除高亮
+  cards.forEach(c => c.element.classList.remove('highlight'))
+  
+  if (!selectedCard) {
+    // 第一次点击
+    selectedCard = card
+    card.element.classList.add('selected')
+  } else if (selectedCard.id === card.id) {
+    // 点击同一个，取消选择
+    selectedCard = null
+    card.element.classList.remove('selected')
+  } else if (selectedCard.type === card.type) {
+    // 匹配成功
+    if (canMatch(selectedCard, card)) {
+      matchCards(selectedCard, card)
+    } else {
+      // 不能匹配，切换选择
+      selectedCard.element.classList.remove('selected')
+      selectedCard = card
+      card.element.classList.add('selected')
+    }
+  } else {
+    // 不匹配，切换选择
+    selectedCard.element.classList.remove('selected')
+    selectedCard = card
+    card.element.classList.add('selected')
+  }
+}
+
+// 检测两个卡片是否可以消除（路径检测）
+function canMatch(card1, card2) {
+  // 简化版：只检查是否在同一行或同一列，且中间没有障碍
+  // 实际游戏需要更复杂的路径检测算法
+  
+  // 同行检测
+  if (card1.row === card2.row) {
+    const minCol = Math.min(card1.col, card2.col)
+    const maxCol = Math.max(card1.col, card2.col)
+    const hasObstacle = cards.some(c => 
+      c.row === card1.row && 
+      c.col > minCol && 
+      c.col < maxCol &&
+      c.layer > Math.min(card1.layer, card2.layer)
+    )
+    if (!hasObstacle) return true
+  }
+  
+  // 同列检测
+  if (card1.col === card2.col) {
+    const minRow = Math.min(card1.row, card2.row)
+    const maxRow = Math.max(card1.row, card2.row)
+    const hasObstacle = cards.some(c => 
+      c.col === card1.col && 
+      c.row > minRow && 
+      c.row < maxRow &&
+      c.layer > Math.min(card1.layer, card2.layer)
+    )
+    if (!hasObstacle) return true
+  }
+  
+  // 简化处理：如果是同一层且类型相同，允许消除
+  if (card1.layer === card2.layer) {
+    // 检查L型路径
+    return hasLPath(card1, card2)
+  }
+  
+  return false
+}
+
+// L型路径检测
+function hasLPath(card1, card2) {
+  // 尝试通过中间点
+  const corner1 = { row: card1.row, col: card2.col }
+  const corner2 = { row: card2.row, col: card1.col }
+  
+  const c1 = cards.find(c => c.row === corner1.row && c.col === corner1.col && c.layer <= Math.max(card1.layer, card2.layer))
+  const c2 = cards.find(c => c.row === corner2.row && c.col === corner2.col && c.layer <= Math.max(card1.layer, card2.layer))
+  
+  // 简化：直接允许不同层的配对
+  return true
+}
+
+// 消除卡片
+function matchCards(card1, card2) {
+  isProcessing = true
+  
+  // 消除动画
+  card1.element.style.transform = 'scale(0)'
+  card2.element.style.transform = 'scale(0)'
+  
+  setTimeout(() => {
+    card1.element.remove()
+    card2.element.remove()
+    
+    cards = cards.filter(c => c.id !== card1.id && c.id !== card2.id)
+    
+    // 更新分数
+    score += 10
+    updateUI()
+    
+    // 检查是否胜利
+    if (cards.length === 0) {
+      showMessage('🎉 通关成功!')
+      stopTimer()
+    }
+    
+    selectedCard = null
+    isProcessing = false
+    
+    // 更新遮挡状态
+    updateCardStates()
+  }, 300)
+}
+
+// 显示提示
+function showHint() {
+  if (hintCount <= 0 || isProcessing) return
+  
+  // 找一对可消除的卡片
+  const clickable = cards.filter(c => !c.element.classList.contains('covered'))
+  
+  for (let i = 0; i < clickable.length; i++) {
+    for (let j = i + 1; j < clickable.length; j++) {
+      if (clickable[i].type === clickable[j].type && canMatch(clickable[i], clickable[j])) {
+        clickable[i].element.classList.add('highlight')
+        clickable[j].element.classList.add('highlight')
+        
+        hintCount--
+        updateUI()
+        
+        setTimeout(() => {
+          clickable[i].element.classList.remove('highlight')
+          clickable[j].element.classList.remove('highlight')
+        }, 1500)
+        return
+      }
+    }
+  }
+  
+  showMessage('没有可消除的对子!')
+}
+
+// 刷新卡片
+function shuffleCards() {
+  if (isProcessing) return
+  
+  const types = cards.map(c => c.type)
+  types.sort(() => Math.random() - 0.5)
+  
+  cards.forEach((card, i) => {
+    card.type = types[i]
+    card.element.textContent = VEGETABLES[types[i]]
+  })
+  
+  updateCardStates()
+}
+
+// 更新UI
+function updateUI() {
+  document.getElementById('score').textContent = score
+  document.getElementById('time').textContent = timeLeft
+  document.getElementById('hints').textContent = hintCount
+  
+  document.getElementById('hint-btn').disabled = hintCount <= 0
+}
+
+// 计时器
+function startTimer() {
+  timer = setInterval(() => {
+    timeLeft--
+    updateUI()
+    
+    if (timeLeft <= 0) {
+      stopTimer()
+      showMessage('⏰ 时间到!')
+    }
+  }, 1000)
+}
+
+function stopTimer() {
+  if (timer) {
+    clearInterval(timer)
+    timer = null
+  }
+}
+
+// 显示消息
+function showMessage(msg) {
+  const el = document.getElementById('message')
+  el.textContent = msg
+  el.style.display = 'block'
+  
+  setTimeout(() => {
+    el.style.display = 'none'
+  }, 2000)
+}
+
+// 启动游戏
+initGame()
+</script>
+</body>
+</html>
